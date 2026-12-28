@@ -1,5 +1,9 @@
 # Windows 平台适配
 
+安装后可在 mrX 根目录下的 `platform/README.md` 离线查阅本包说明。
+示例跟随 `main` 分支；可复现构建请将 `main` 换成已验证的完整提交 ID。
+用 `python scripts package status win --check` 检查安装文件。切换平台前先卸载当前平台包。
+
 面向 Windows 主机仿真开发与单元测试的平台包，提供低分辨率与高分辨率时钟、中断临界区、
 延迟中断线程、诊断输出以及 UART、Flash、GPIO、ADC、CAN、I2C、SPI 仿真驱动。
 
@@ -18,7 +22,7 @@
 1. 在 mrX 仓库根目录安装平台，并通过 Kconfig 启用所需驱动。
 
    ```powershell
-   python ./scripts package install https://github.com/mrXena/platform-windows.git --ref v1.0.1
+   python ./scripts package install https://github.com/mrXena/platform-windows.git --ref main
    python ./scripts kconfig
    ```
 
@@ -33,7 +37,7 @@
 2. 使用 HardTree 实例时，添加对应的 `.hts` 节点，并用 `htc -i` 生成
    `mr_hardgen.h`。
    将框架源码和安装后的 `platform/`
-   纳入构建，具体步骤见 [mrX 接入指南](https://github.com/mrXena/mrX/blob/main/document/usage.md)。
+   纳入构建，具体步骤见 [mrX 接入指南](https://github.com/mrXena/mrX/blob/develop/document/usage.md)。
    使用 MinGW / GCC 且启用 `MR_USE_WIN_UART_TCP` 时，在链接参数中加入 `-lws2_32`。
 
 低分辨率时钟由宿主线程按 `MR_CFG_TICK_PER_SECOND` 推进，使用 Windows 可等待计时器等待
