@@ -18,7 +18,7 @@
 1. 在 mrX 仓库根目录安装平台，并通过 Kconfig 启用所需驱动。
 
    ```powershell
-   python ./scripts package install https://github.com/Mac-Rsh/mrX-arch-windows.git --ref v1.0.0
+   python ./scripts package install https://github.com/Mac-Rsh/mrX-platform-windows.git --ref v1.0.1
    python ./scripts kconfig
    ```
 
