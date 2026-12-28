@@ -18,7 +18,7 @@
 1. 在 mrX 仓库根目录安装平台，并通过 Kconfig 启用所需驱动。
 
    ```powershell
-   python ./scripts package install https://github.com/Mac-Rsh/mrX-platform-windows.git --ref v1.0.1
+   python ./scripts package install https://github.com/mrXena/platform-windows.git --ref v1.0.1
    python ./scripts kconfig
    ```
 
@@ -33,7 +33,7 @@
 2. 使用 HardTree 实例时，添加对应的 `.hts` 节点，并用 `htc -i` 生成
    `mr_hardgen.h`。
    将框架源码和安装后的 `platform/`
-   纳入构建，具体步骤见 [mrX 接入指南](https://github.com/Mac-Rsh/mrX/blob/main/document/usage.md)。
+   纳入构建，具体步骤见 [mrX 接入指南](https://github.com/mrXena/mrX/blob/main/document/usage.md)。
    使用 MinGW / GCC 且启用 `MR_USE_WIN_UART_TCP` 时，在链接参数中加入 `-lws2_32`。
 
 低分辨率时钟由宿主线程按 `MR_CFG_TICK_PER_SECOND` 推进，使用 Windows 可等待计时器等待
