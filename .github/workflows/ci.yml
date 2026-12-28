@@ -1,0 +1,53 @@
+name: CI
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+  schedule:
+    - cron: '23 1 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        job: ${{ fromJSON(github.event_name == 'pull_request' && '["win64"]' || '["win64", "win32", "win64-sanitizers"]') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: package
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: mrXena/mrX
+          ref: ${{ github.event_name == 'schedule' && 'develop' || vars.MRX_CI_REF || '47cd2d298b54f0cd010b5d98990246eb10e4a3e6' }}
+          path: framework
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12.10'
+      - name: Install constrained dependencies
+        run: |
+          python -m pip install --only-binary=:all: -c framework/ci/constraints.txt -r framework/scripts/requirements.txt
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c
+        id: msys
+        with:
+          msystem: ${{ matrix.job == 'win32' && 'MINGW32' || matrix.job == 'win64-sanitizers' && 'CLANG64' || 'UCRT64' }}
+          update: false
+          install: ${{ matrix.job == 'win32' && 'mingw-w64-i686-gcc mingw-w64-i686-binutils' || matrix.job == 'win64-sanitizers' && 'mingw-w64-clang-x86_64-clang mingw-w64-clang-x86_64-compiler-rt mingw-w64-clang-x86_64-lld' || 'mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-binutils' }}
+      - name: Test current package checkout
+        shell: bash
+        env:
+          MSYS2_LOCATION: ${{ steps.msys.outputs.msys2-location }}
+        run: python package/ci/run.py --mrx framework --job "${{ matrix.job }}"
