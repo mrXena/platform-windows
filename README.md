@@ -1,11 +1,49 @@
-# Windows 平台适配
+# platform-windows
 
-安装后可在 mrX 根目录下的 `platform/README.md` 离线查阅本包说明。
-示例跟随 `main` 分支；可复现构建请将 `main` 换成已验证的完整提交 ID。
-用 `python scripts package status win --check` 检查安装文件。切换平台前先卸载当前平台包。
+<p align="left">
+  <a href="https://github.com/mrXena/platform-windows/stargazers"><img src="https://img.shields.io/github/stars/mrXena/platform-windows?style=flat-square&logo=github&label=GitHub%20Stars" alt="GitHub stars"></a>
+  <a href="https://github.com/mrXena/platform-windows/network/members"><img src="https://img.shields.io/github/forks/mrXena/platform-windows?style=flat-square&logo=github&label=GitHub%20Forks" alt="GitHub forks"></a>
+  <a href="https://github.com/mrXena/platform-windows/actions/workflows/ci.yml"><img src="https://github.com/mrXena/platform-windows/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <a href="https://github.com/mrXena/platform-windows/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-blue?style=flat-square" alt="License"></a>
+  <img src="https://img.shields.io/badge/Language-C11-00599C?style=flat-square" alt="C11">
+  <img src="https://img.shields.io/badge/Python-3.11+-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.11+">
+</p>
 
-面向 Windows 主机仿真开发与单元测试的平台包，提供低分辨率与高分辨率时钟、中断临界区、
-延迟中断线程、诊断输出以及 UART、Flash、GPIO、ADC、CAN、I2C、SPI 仿真驱动。
+简体中文 | [English](https://github.com/mrXena/platform-windows/blob/main/README_en.md)
+
+**Windows 平台适配** · [mrX](https://github.com/mrXena/mrX) 的主机仿真包 `win`。在 PC 上运行应用和驱动测试，通过内存、文件或 TCP 注入输入、检查输出，复现设备异常。
+
+[安装与构建](#安装与构建) · [核心特性](#核心特性) · [本地验证](#本地验证与持续集成) · [文档导航](#文档导航)
+
+## 架构概览
+
+```text
+Application -> mrX device APIs -> win,* backends <- mr_sim_* test helpers
+                                      |
+                     memory queues / files / Winsock
+mrX kernel -> mr_port_* -> Windows timers and worker threads
+```
+
+## 目录结构
+
+```text
+platform-windows/
+├── include/platform/    Kconfig, mr_platform.h, mr_win_sim.h
+├── platform/port/       时钟、中断与诊断
+├── platform/irq/        延迟中断工作线程
+├── platform/drivers/    ADC, CAN, Flash, GPIO, I2C, SPI, UART
+├── tests/sim_test.c     win_sim
+├── ci/run.py            Win64, Win32, sanitizers
+└── package.toml         win
+```
+
+## 核心特性
+
+- [UART](#uart)：标准输入输出、TCP 终端和内存环形缓冲三种模式。
+- [Flash](#flash)：文件持久化、擦写约束与部分写入故障注入。
+- [GPIO / ADC](#gpio-与-adc)、[CAN](#can)、[SPI / I2C](#spi-与-i2c)：通过测试接口驱动状态变化、收发帧或模拟从设备。
+
+## 配置项
 
 外设仿真驱动可通过 HardTree（`.hts`）的 `compatible` 自动实例化，也可以通过
 `<mrX/platform/mr_platform.h>` 提供的 `mr_sim_*` 接口在 C 测试中直接创建、注入输入和检查状态。
@@ -14,25 +52,21 @@
 |-------------------------------|-----------------------------------------------------------------------------------------------------|
 | `MR_USE_WIN`                  | 固定启用                                                                                            |
 | `MR_USE_WIN_IRQ_DEFER_HOOK`   | 启用宿主线程驱动的延迟中断执行（依赖 `MR_USE_IRQ_DEFER`）                                           |
-| `MR_USE_WIN_UART_TCP`         | 启用 UART 的 Winsock2 TCP 监听后端（默认 `y`，MinGW 需链接 `-lws2_32`，MSVC 自动链接 `ws2_32.lib`） |
+| `MR_USE_WIN_UART_TCP`         | 启用 UART 的 Winsock2 TCP 监听后端（默认 `y`，MinGW 需链接 `-lws2_32`） |
 | `MR_CFG_WIN_UART_RX_BUF_SIZE` | 每实例 RX 环形缓冲区大小（字节），默认 4096；内存模式的 TX 环形缓冲区使用相同大小                   |
 
 ## 安装与构建
 
-1. 在 mrX 仓库根目录安装平台，并通过 Kconfig 启用所需驱动。
+1. 准备 Git、Python 3.11+ 和 MinGW-w64 GCC。先卸载已有平台，在 mrX `develop` 根目录安装并配置：
 
    ```powershell
+   python -m pip install -r scripts/requirements.txt
    python ./scripts package install https://github.com/mrXena/platform-windows.git --ref main
    python ./scripts kconfig
    ```
 
-   本地开发也可以直接安装工作目录。查看状态或卸载：
-
-   ```powershell
-   python ./scripts package install <本仓库路径>
-   python ./scripts package status win
-   python ./scripts package uninstall win
-   ```
+   如果已在相邻目录检出本仓库，可将上面的安装命令替换为 `python scripts package install ../platform-windows`。
+   安装后用 `python scripts package status win --check` 校验文件。切换平台前运行 `python scripts package uninstall win`。
 
 2. 使用 HardTree 实例时，添加对应的 `.hts` 节点，并用 `htc -i` 生成
    `mr_hardgen.h`。
@@ -46,6 +80,30 @@
 结束进程。
 
 启用 `MR_USE_TRACE` 时，默认 `mr_port_trace()` 丢弃收到的跟踪事件。
+
+安装后可离线查阅 `platform/README.md`。示例跟随 `main`，正式工程请固定完整提交 ID。
+
+## 快速开始：内存串口
+
+启用 `MR_USE_DRIVER_UART`，将以下内容保存为 `board.hts`。内存模式不占用 TCP 端口，适合自动化协议测试。
+
+```dts
+/dts-v1/;
+/ {
+    console {
+        compatible = "win,uart";
+        win,mode = <2>;
+    };
+};
+```
+
+运行 `python scripts htc -i board.hts --require-binding --strict-bindings` 并重新构建。启动框架后查找 `console` 并执行 `mr_driver_setup()`。测试端使用 `mr_sim_uart_rx_push()` 注入输入，用 `mr_sim_uart_tx_pop()` 检查应用发出的字节。结束后归还驱动引用。
+
+## 常见问题
+
+- Winsock 符号未定义：检查 TCP 开关和 `-lws2_32` 链接参数。
+- 重跑 Flash 测试时读到旧数据：模拟文件会保留内容。隔离测试实例的 `win,path`，明确每次测试的初始状态。
+- 主机线程调度会影响延迟，协议功能可在这里回归，电气特性和实时性需在目标板验证。
 
 ## UART
 
@@ -151,3 +209,25 @@ HardTree 属性（均可选）：
 - **SPI**：`mr_sim_spi_attach()` / `mr_sim_spi_detach()`，内置即用型假 EEPROM
   `mr_sim_spi_eeprom_attach()`（支持 WREN/WRDI/RDSR/READ/WRITE 指令，未挂载片选
   MISO 返回 `0xFF`）。
+
+## 本地验证与持续集成
+
+使用 Windows 和 MinGW-w64 GCC。`win_sim` 覆盖七类仿真外设。Win64 默认任务还验证 CAN FD，Win32 和 Sanitizer 配置验证 Classic CAN。
+
+在本仓库根目录执行。假设已将 mrX 的 `develop` 分支检出到相邻的 `../mrX`，并安装所需工具链：
+
+```bash
+python -m pip install -r ../mrX/scripts/requirements.txt
+python ci/run.py --list
+python ci/run.py --mrx ../mrX --job win64
+```
+
+## 文档导航
+
+- [测试源码](https://github.com/mrXena/platform-windows/blob/main/tests/sim_test.c) · [详细说明](#配置项)
+- [mrX · 工程接入](https://github.com/mrXena/mrX/blob/develop/document/usage.md) · [包管理](https://github.com/mrXena/mrX/blob/develop/document/scripts/package/package.md) · [框架测试](https://github.com/mrXena/mrX/blob/develop/document/test/test.md)
+- [测试矩阵与工具链](https://github.com/mrXena/platform-windows/blob/main/ci/README.md) · [GitHub Actions](https://github.com/mrXena/platform-windows/actions/workflows/ci.yml)
+
+## 许可证
+
+[Apache-2.0](https://github.com/mrXena/platform-windows/blob/main/LICENSE)
