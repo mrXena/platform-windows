@@ -4,108 +4,111 @@
  * @license SPDX-License-Identifier: Apache-2.0
  */
 
-#include <mrX/test/mr_test.h>
+#include <mrX/tests/mr_test.h>
 #if defined(MR_USE_TEST) && defined(MR_USE_WIN)
 #include <mrX/platform/mr_platform.h>
 #include <mrX/libc/mr_string.h>
 #include <setjmp.h>
 #include <stdio.h>
 
-/* ================================ GPIO Tests ============================== */
 #if defined(MR_USE_DRIVER_GPIO)
-static volatile int __win_gpio_irq_count = 0;
-static volatile mr_uint32_t __win_gpio_irq_pin = 0xFFFFFFFFU;
+/* GPIO interrupt test state */
+static volatile int win_test_gpio_irq_count;
+static volatile mr_uint32_t win_test_gpio_irq_pin;
 
 static void win_test_gpio_irq_cb(mr_waiter_t *waiter, void *param,
                                  mr_wait_event_t events, const void *data) {
-    const mr_gpio_event_data_t *ev = (const mr_gpio_event_data_t *)data;
+    const mr_gpio_event_data_t *ev;
 
     MR_IGNORE(waiter);
     MR_IGNORE(param);
+    ev = (const mr_gpio_event_data_t *)data;
     if ((events & MR_GPIO_WAIT_EXTI) && ev) {
-        __win_gpio_irq_count++;
-        __win_gpio_irq_pin = ev->pin;
+        win_test_gpio_irq_count++;
+        win_test_gpio_irq_pin = ev->pin;
     }
 }
 
 MR_TEST(win_sim, gpio_io_and_exti) {
     mr_driver_t drv;
     mr_sim_gpio_t sim;
-    mr_gpio_config_t cfg = {0};
+    mr_gpio_config_t config = {0};
     mr_waiter_t waiter;
-    mr_uint8_t val = 0;
-    mr_uint32_t port_val = 0;
+    mr_uint8_t value = 0;
+    mr_uint32_t port_value = 0;
     mr_err_t ret;
 
+    /* Init GPIO driver */
     ret = mr_sim_gpio_init(&drv, &sim, 0x0000FFFFU, (1U << 1));
     MR_TEST_ASSERT_EQ_INT(ret, 0);
 
+    /* Check output pin */
     ret = mr_gpio_output(&drv, 0, MR_GPIO_OTYPE_PP, MR_GPIO_LEVEL_HIGH);
     MR_TEST_ASSERT_EQ_INT(ret, 0);
-    MR_TEST_EXPECT_EQ_INT(mr_sim_gpio_get(&drv, 0, &val), 0);
-    MR_TEST_EXPECT_EQ_UINT(val, 1U);
+    MR_TEST_EXPECT_EQ_INT(mr_sim_gpio_get(&drv, 0, &value), 0);
+    MR_TEST_EXPECT_EQ_UINT(value, 1U);
 
-    /* Inverted pin 1: logical HIGH -> physical LOW */
+    /* Check inverted pin: logical HIGH -> physical LOW */
     ret = mr_gpio_output(&drv, 1, MR_GPIO_OTYPE_PP, MR_GPIO_LEVEL_HIGH);
     MR_TEST_ASSERT_EQ_INT(ret, 0);
-    MR_TEST_EXPECT_EQ_INT(mr_sim_gpio_get(&drv, 1, &val), 0);
-    MR_TEST_EXPECT_EQ_UINT(val, 0U);
-    MR_TEST_EXPECT_EQ_INT((int)mr_gpio_read(&drv, 1, &val), 1);
-    MR_TEST_EXPECT_EQ_UINT(val, 1U);
+    MR_TEST_EXPECT_EQ_INT(mr_sim_gpio_get(&drv, 1, &value), 0);
+    MR_TEST_EXPECT_EQ_UINT(value, 0U);
+    MR_TEST_EXPECT_EQ_INT((int)mr_gpio_read(&drv, 1, &value), 1);
+    MR_TEST_EXPECT_EQ_UINT(value, 1U);
 
-    /* Input pin 2 via mr_sim_gpio_set */
+    /* Check input pin */
     ret = mr_gpio_input(&drv, 2, MR_GPIO_PULL_NONE);
     MR_TEST_ASSERT_EQ_INT(ret, 0);
     MR_TEST_EXPECT_EQ_INT(mr_sim_gpio_set(&drv, 2, 1U), 0);
-    MR_TEST_EXPECT_EQ_INT((int)mr_gpio_read(&drv, 2, &val), 1);
-    MR_TEST_EXPECT_EQ_UINT(val, 1U);
+    MR_TEST_EXPECT_EQ_INT((int)mr_gpio_read(&drv, 2, &value), 1);
+    MR_TEST_EXPECT_EQ_UINT(value, 1U);
+    MR_TEST_EXPECT_EQ_INT((int)mr_gpio_port_read(&drv, &port_value), 4);
+    MR_TEST_EXPECT_EQ_UINT(port_value & 0x7U, 0x7U);
 
-    MR_TEST_EXPECT_EQ_INT((int)mr_gpio_port_read(&drv, &port_val), 4);
-    MR_TEST_EXPECT_EQ_UINT(port_val & 0x7U, 0x7U);
-
-    /* EXTI rising edge on pin 3 */
-    __win_gpio_irq_count = 0;
-    __win_gpio_irq_pin = 0xFFFFFFFFU;
-    cfg.mode = MR_GPIO_MODE_IRQ_RISING;
-    cfg.pull = MR_GPIO_PULL_NONE;
-    ret = mr_gpio_configure(&drv, 3, &cfg);
+    /* Check rising edge EXTI on pin 3 */
+    win_test_gpio_irq_count = 0;
+    win_test_gpio_irq_pin = 0xFFFFFFFFU;
+    config.mode = MR_GPIO_MODE_IRQ_RISING;
+    config.pull = MR_GPIO_PULL_NONE;
+    ret = mr_gpio_configure(&drv, 3, &config);
     MR_TEST_ASSERT_EQ_INT(ret, 0);
     ret = mr_waiter_init(&waiter, win_test_gpio_irq_cb, MR_NULL,
                          MR_GPIO_WAIT_EXTI);
     MR_TEST_ASSERT_EQ_INT(ret, 0);
     MR_TEST_ASSERT_EQ_INT(mr_gpio_event_attach(&drv, 3, &waiter), 0);
     MR_TEST_ASSERT_EQ_INT(mr_gpio_event_enable(&drv, 3, MR_GPIO_WAIT_EXTI), 0);
-
     MR_TEST_EXPECT_EQ_INT(mr_sim_gpio_set(&drv, 3, 0U), 0);
-    MR_TEST_EXPECT_EQ_INT(__win_gpio_irq_count, 0);
+    MR_TEST_EXPECT_EQ_INT(win_test_gpio_irq_count, 0);
     MR_TEST_EXPECT_EQ_INT(mr_sim_gpio_set(&drv, 3, 1U), 0);
-    MR_TEST_EXPECT_EQ_INT(__win_gpio_irq_count, 1);
-    MR_TEST_EXPECT_EQ_UINT(__win_gpio_irq_pin, 3U);
+    MR_TEST_EXPECT_EQ_INT(win_test_gpio_irq_count, 1);
+    MR_TEST_EXPECT_EQ_UINT(win_test_gpio_irq_pin, 3U);
 
+    /* Check out-of-range pin */
     MR_TEST_EXPECT_EQ_INT(mr_sim_gpio_set(&drv, 16, 1U), -MR_EINVAL);
 
+    /* Delete GPIO driver */
     mr_waiter_del(&waiter);
     mr_driver_shutdown(&drv);
     mr_gpio_del(&drv);
 }
 #endif /* defined(MR_USE_DRIVER_GPIO) */
 
-/* ================================ ADC Tests =============================== */
 #if defined(MR_USE_DRIVER_ADC)
-static volatile mr_uint32_t __win_adc_events = 0U;
+/* ADC event test state */
+static volatile mr_uint32_t win_test_adc_events;
 
 static void win_test_adc_ev_cb(mr_waiter_t *waiter, void *param,
                                mr_wait_event_t events, const void *data) {
     MR_IGNORE(waiter);
     MR_IGNORE(param);
     MR_IGNORE(data);
-    __win_adc_events |= (mr_uint32_t)events;
+    win_test_adc_events |= (mr_uint32_t)events;
 }
 
 MR_TEST(win_sim, adc_sample_and_stream) {
     mr_driver_t drv;
     mr_sim_adc_t sim;
-    mr_adc_config_t cfg = {
+    mr_adc_config_t config = {
         .diff = MR_ADC_DIFF_SINGLE,
         .ref = MR_ADC_REF_INTERNAL,
         .gain = MR_ADC_GAIN_1,
@@ -121,16 +124,19 @@ MR_TEST(win_sim, adc_sample_and_stream) {
     mr_uint32_t raw = 0U;
     mr_err_t ret;
 
+    /* Init ADC driver */
     ret = mr_sim_adc_init(&drv, &sim, 3300U, 0x000000FFU);
     MR_TEST_ASSERT_EQ_INT(ret, 0);
-    MR_TEST_ASSERT_EQ_INT(mr_adc_configure(&drv, 0, &cfg), 0);
-    MR_TEST_ASSERT_EQ_INT(mr_adc_configure(&drv, 2, &cfg), 0);
+    MR_TEST_ASSERT_EQ_INT(mr_adc_configure(&drv, 0, &config), 0);
+    MR_TEST_ASSERT_EQ_INT(mr_adc_configure(&drv, 2, &config), 0);
 
+    /* Check raw and millivolt input values */
     MR_TEST_ASSERT_EQ_INT(mr_sim_adc_set(&drv, 0, 1234U), 0);
     MR_TEST_ASSERT_EQ_INT(mr_sim_adc_set_millivolt(&drv, 2, 1650, 12U), 0);
     MR_TEST_EXPECT_EQ_INT(mr_sim_adc_get(&drv, 2, &raw), 0);
     MR_TEST_EXPECT_EQ_UINT(raw, 2048U);
 
+    /* Check sequence conversion */
     MR_TEST_EXPECT_EQ_INT((int)mr_adc_read(&drv, &seq), (int)sizeof(samples));
     MR_TEST_EXPECT_EQ_UINT(samples[0], 1234U);
     MR_TEST_EXPECT_EQ_UINT(samples[1], 2048U);
@@ -139,14 +145,15 @@ MR_TEST(win_sim, adc_sample_and_stream) {
 
 #if defined(MR_USE_DRIVER_ADC_STREAM)
     {
-        mr_adc_stream_config_t scfg = {
+        mr_adc_stream_config_t stream_config = {
             .source = MR_ADC_STREAM_SOURCE_SOFTWARE,
             .circular = MR_FALSE,
         };
         mr_waiter_t waiter;
         mr_bool_t busy = MR_FALSE;
 
-        __win_adc_events = 0U;
+        /* Check stream half and full events */
+        win_test_adc_events = 0U;
         MR_TEST_ASSERT_EQ_INT(
             mr_waiter_init(&waiter, win_test_adc_ev_cb, MR_NULL,
                            MR_ADC_WAIT_STREAM_HALF | MR_ADC_WAIT_STREAM_FULL),
@@ -156,38 +163,40 @@ MR_TEST(win_sim, adc_sample_and_stream) {
             mr_adc_event_enable(&drv, MR_ADC_WAIT_STREAM_HALF
                                           | MR_ADC_WAIT_STREAM_FULL),
             0);
-        MR_TEST_ASSERT_EQ_INT(mr_adc_stream_start(&drv, &seq, &scfg), 0);
+        MR_TEST_ASSERT_EQ_INT(mr_adc_stream_start(&drv, &seq, &stream_config),
+                              0);
         MR_TEST_ASSERT_EQ_INT(mr_sim_adc_stream_step(&drv), 0);
-        MR_TEST_EXPECT_EQ_UINT(__win_adc_events, MR_ADC_WAIT_STREAM_HALF);
+        MR_TEST_EXPECT_EQ_UINT(win_test_adc_events, MR_ADC_WAIT_STREAM_HALF);
         MR_TEST_ASSERT_EQ_INT(mr_sim_adc_stream_step(&drv), 0);
-        MR_TEST_EXPECT_EQ_UINT(__win_adc_events, MR_ADC_WAIT_STREAM_HALF
-                                                     | MR_ADC_WAIT_STREAM_FULL);
+        MR_TEST_EXPECT_EQ_UINT(win_test_adc_events,
+                               MR_ADC_WAIT_STREAM_HALF
+                                   | MR_ADC_WAIT_STREAM_FULL);
         MR_TEST_ASSERT_EQ_INT(mr_adc_stream_is_busy(&drv, &busy), 0);
         MR_TEST_EXPECT_EQ_INT(busy, MR_FALSE);
         mr_waiter_del(&waiter);
     }
 #endif /* defined(MR_USE_DRIVER_ADC_STREAM) */
 
+    /* Delete ADC driver */
     mr_driver_shutdown(&drv);
     mr_adc_del(&drv);
 }
 #endif /* defined(MR_USE_DRIVER_ADC) */
 
-/* ================================ FLASH Tests ============================= */
 #if defined(MR_USE_DRIVER_FLASH)
-static jmp_buf __win_flash_pl_jmp;
+static jmp_buf win_test_flash_jmp;
 
 static void win_test_flash_pl_cb(mr_driver_t *drv, void *user_data) {
     MR_IGNORE(drv);
     MR_IGNORE(user_data);
-    longjmp(__win_flash_pl_jmp, 1);
+    longjmp(win_test_flash_jmp, 1);
 }
 
 MR_TEST(win_sim, flash_nor_and_power_loss) {
     const char *path = "ci_test_win_flash.bin";
     mr_driver_t drv;
     mr_sim_flash_t sim;
-    mr_sim_flash_config_t cfg = {
+    mr_sim_flash_config_t config = {
         .path = path,
         .size = 16384U,
         .erase_size = 4096U,
@@ -201,66 +210,73 @@ MR_TEST(win_sim, flash_nor_and_power_loss) {
     mr_uint8_t illegal[4] = {0xFF, 0xFF, 0xFF, 0xFF};
     mr_err_t ret;
 
+    /* Init flash simulator */
     remove(path);
-    ret = mr_sim_flash_init(&drv, &sim, &cfg);
+    ret = mr_sim_flash_init(&drv, &sim, &config);
     MR_TEST_ASSERT_EQ_INT(ret, 0);
 
+    /* Check erased flash reads */
     MR_TEST_ASSERT_EQ_INT((int)mr_flash_read(&drv, 0U, rbuf, sizeof(rbuf)), 8);
     MR_TEST_EXPECT_EQ_UINT(rbuf[0], 0xFFU);
     MR_TEST_EXPECT_EQ_UINT(rbuf[7], 0xFFU);
 
+    /* Check unaligned program and erase ranges are rejected */
     MR_TEST_EXPECT_EQ_INT((int)mr_flash_program(&drv, 1U, wbuf, 4U),
                           -MR_EINVAL);
     MR_TEST_EXPECT_EQ_INT(mr_flash_erase(&drv, 1024U, 4096U), -MR_EINVAL);
 
+    /* Check program and read back */
     MR_TEST_ASSERT_EQ_INT((int)mr_flash_program(&drv, 0U, wbuf, sizeof(wbuf)),
                           8);
     MR_TEST_ASSERT_EQ_INT((int)mr_flash_read(&drv, 0U, rbuf, sizeof(rbuf)), 8);
     MR_TEST_EXPECT_EQ_INT(mr_memcmp(wbuf, rbuf, sizeof(wbuf)), 0);
 
+    /* Check programming a non-erased page fails */
     MR_TEST_EXPECT_EQ_INT((int)mr_flash_program(&drv, 0U, illegal, 4U),
                           -MR_EIO);
 
+    /* Check erase */
     MR_TEST_ASSERT_EQ_INT(mr_flash_erase(&drv, 0U, 4096U), 0);
     MR_TEST_ASSERT_EQ_INT((int)mr_flash_read(&drv, 0U, rbuf, sizeof(rbuf)), 8);
     MR_TEST_EXPECT_EQ_UINT(rbuf[0], 0xFFU);
 
-    /* Power-loss injection with partial write (4 of 8 bytes) + longjmp reset */
+    /* Check power-loss injection with a partial write */
     MR_TEST_ASSERT_EQ_INT(mr_sim_flash_power_loss_arm(
                               &drv, 0U, 4U, win_test_flash_pl_cb, MR_NULL),
                           0);
-    if (setjmp(__win_flash_pl_jmp) == 0) {
+    if (setjmp(win_test_flash_jmp) == 0) {
         (void)mr_flash_program(&drv, 0U, wbuf, sizeof(wbuf));
         MR_TEST_EXPECT_EQ_INT(1, 0);
     }
     MR_TEST_EXPECT_EQ_INT(mr_sim_flash_power_loss_triggered(&drv), MR_TRUE);
 
-    /* Re-open file to verify persistence & torn write */
+    /* Re-open the file and check the torn write persisted */
     MR_TEST_ASSERT_EQ_INT(mr_sim_flash_deinit(&drv), 0);
-    MR_TEST_ASSERT_EQ_INT(mr_sim_flash_init(&drv, &sim, &cfg), 0);
+    MR_TEST_ASSERT_EQ_INT(mr_sim_flash_init(&drv, &sim, &config), 0);
     MR_TEST_ASSERT_EQ_INT((int)mr_flash_read(&drv, 0U, rbuf, sizeof(rbuf)), 8);
     MR_TEST_EXPECT_EQ_INT(mr_memcmp(rbuf, wbuf, 4U), 0);
     MR_TEST_EXPECT_EQ_UINT(rbuf[4], 0xFFU);
     MR_TEST_EXPECT_EQ_UINT(rbuf[7], 0xFFU);
 
+    /* Delete flash simulator */
     MR_TEST_ASSERT_EQ_INT(mr_sim_flash_deinit(&drv), 0);
     remove(path);
 }
 #endif /* defined(MR_USE_DRIVER_FLASH) */
 
-/* ================================ UART Tests ============================== */
 #if defined(MR_USE_DRIVER_UART)
 #if defined(MR_USE_WIN_UART_TCP)
 static mr_bool_t win_test_uart_tcp_exchange(mr_driver_t *drv,
                                             mr_uint16_t port) {
     SOCKET cli = INVALID_SOCKET;
-    struct sockaddr_in sa;
+    struct sockaddr_in address;
     DWORD timeout = 3000U;
     DWORD start;
     char buf[4];
-    int total, n;
+    int total, received;
     mr_bool_t ok = MR_FALSE;
 
+    /* Connect to the simulated UART TCP server */
     if (port == 0U) {
         return MR_FALSE;
     }
@@ -276,15 +292,15 @@ static mr_bool_t win_test_uart_tcp_exchange(mr_driver_t *drv,
                == SOCKET_ERROR) {
         goto cleanup;
     }
-
-    mr_memset(&sa, 0, sizeof(sa));
-    sa.sin_family = AF_INET;
-    sa.sin_port = htons(port);
-    if (inet_pton(AF_INET, "127.0.0.1", &sa.sin_addr) != 1
-        || connect(cli, (struct sockaddr *)&sa, sizeof(sa)) != 0) {
+    mr_memset(&address, 0, sizeof(address));
+    address.sin_family = AF_INET;
+    address.sin_port = htons(port);
+    if (inet_pton(AF_INET, "127.0.0.1", &address.sin_addr) != 1
+        || connect(cli, (struct sockaddr *)&address, sizeof(address)) != 0) {
         goto cleanup;
     }
 
+    /* Wait for the simulated UART connection */
     start = GetTickCount();
     while (!mr_sim_uart_tcp_connected(drv)) {
         if ((GetTickCount() - start) >= timeout) {
@@ -293,20 +309,22 @@ static mr_bool_t win_test_uart_tcp_exchange(mr_driver_t *drv,
         Sleep(10);
     }
 
-    /* TCP may send and receive any positive prefix of a byte stream. */
-    for (total = 0; total < (int)sizeof(buf); total += n) {
-        n = send(cli, "ping" + total, (int)sizeof(buf) - total, 0);
-        if (n <= 0) {
+    /* TCP may send and receive any positive prefix of a byte stream */
+    for (total = 0; total < (int)sizeof(buf); total += received) {
+        received = send(cli, "ping" + total, (int)sizeof(buf) - total, 0);
+        if (received <= 0) {
             goto cleanup;
         }
     }
 
+    /* Read the full request from the simulated UART */
     start = GetTickCount();
     total = 0;
     while (total < (int)sizeof(buf)) {
-        mr_ssize_t got = mr_uart_read(drv, buf + total, sizeof(buf) - total);
+        mr_ssize_t got
+            = mr_uart_read(drv, buf + total, sizeof(buf) - (mr_size_t)total);
 
-        if (got < 0 || got > (mr_ssize_t)(sizeof(buf) - total)) {
+        if (got < 0 || got > (mr_ssize_t)(sizeof(buf) - (mr_size_t)total)) {
             goto cleanup;
         }
         total += (int)got;
@@ -317,20 +335,24 @@ static mr_bool_t win_test_uart_tcp_exchange(mr_driver_t *drv,
             Sleep(10);
         }
     }
+
+    /* Check request and send response */
     if (mr_memcmp(buf, "ping", sizeof(buf)) != 0
         || mr_uart_write(drv, "pong", sizeof(buf)) != (mr_ssize_t)sizeof(buf)) {
         goto cleanup;
     }
 
-    for (total = 0; total < (int)sizeof(buf); total += n) {
-        n = recv(cli, buf + total, (int)sizeof(buf) - total, 0);
-        if (n <= 0) {
+    /* Read the full response */
+    for (total = 0; total < (int)sizeof(buf); total += received) {
+        received = recv(cli, buf + total, (int)sizeof(buf) - total, 0);
+        if (received <= 0) {
             goto cleanup;
         }
     }
     ok = mr_memcmp(buf, "pong", sizeof(buf)) == 0 ? MR_TRUE : MR_FALSE;
 
 cleanup:
+    /* Close the client socket */
     closesocket(cli);
     return ok;
 }
@@ -339,12 +361,13 @@ cleanup:
 MR_TEST(win_sim, uart_mem_and_tcp) {
     mr_driver_t drv;
     mr_sim_uart_t sim;
-    mr_sim_uart_config_t mem_cfg = {
+    mr_sim_uart_config_t mem_config = {
         .mode = MR_SIM_UART_MODE_MEM,
     };
     char buf[32] = {0};
 
-    MR_TEST_ASSERT_EQ_INT(mr_sim_uart_init(&drv, &sim, &mem_cfg), 0);
+    /* Check memory backend */
+    MR_TEST_ASSERT_EQ_INT(mr_sim_uart_init(&drv, &sim, &mem_config), 0);
     MR_TEST_ASSERT_EQ_INT((int)mr_uart_write(&drv, "hello", 5U), 5);
     MR_TEST_EXPECT_EQ_INT((int)mr_sim_uart_tx_pop(&drv, buf, sizeof(buf)), 5);
     MR_TEST_EXPECT_EQ_INT(mr_memcmp(buf, "hello", 5U), 0);
@@ -355,17 +378,18 @@ MR_TEST(win_sim, uart_mem_and_tcp) {
 
 #if defined(MR_USE_WIN_UART_TCP)
     {
-        mr_sim_uart_config_t tcp_cfg = {
+        mr_sim_uart_config_t tcp_config = {
             .mode = MR_SIM_UART_MODE_TCP,
             .host = "127.0.0.1",
             .port = 0U,
         };
         mr_bool_t ok;
 
-        MR_TEST_ASSERT_EQ_INT(mr_sim_uart_init(&drv, &sim, &tcp_cfg), 0);
+        /* Check TCP backend */
+        MR_TEST_ASSERT_EQ_INT(mr_sim_uart_init(&drv, &sim, &tcp_config), 0);
         ok = win_test_uart_tcp_exchange(&drv, mr_sim_uart_tcp_port(&drv));
-        /* Always stop the backend before the stack-owned simulation is freed.
-         */
+
+        /* Stop the backend before the stack-owned simulation is freed */
         MR_TEST_EXPECT_EQ_INT(mr_sim_uart_deinit(&drv), 0);
         MR_TEST_EXPECT_EQ_INT(ok, MR_TRUE);
     }
@@ -373,8 +397,8 @@ MR_TEST(win_sim, uart_mem_and_tcp) {
 }
 #endif /* defined(MR_USE_DRIVER_UART) */
 
-/* ================================ CAN Tests =============================== */
 #if defined(MR_USE_DRIVER_CAN)
+/* CAN event test state */
 typedef struct win_can_events {
     mr_size_t ready;
     mr_size_t overflow;
@@ -385,10 +409,11 @@ typedef struct win_can_events {
 
 static void win_test_can_cb(mr_waiter_t *waiter, void *param,
                             mr_wait_event_t event, const void *data) {
-    win_can_events_t *events = param;
+    win_can_events_t *events;
 
     /* Record CAN events */
     MR_IGNORE(waiter);
+    events = (win_can_events_t *)param;
     if (event == MR_CAN_WAIT_RX_READY) {
         events->ready++;
     } else if (event == MR_CAN_WAIT_RX_OVERFLOW) {
@@ -450,7 +475,7 @@ MR_TEST(win_sim, can_filters_and_loopback) {
     MR_TEST_ASSERT_EQ_INT(mr_can_filter_remove(&drv, 0U), 0);
     MR_TEST_EXPECT_EQ_INT(mr_sim_can_rx_push(&drv, &frame), 0);
 
-    /* Check internal loopback */
+    /* Check internal loopback and overflow event */
     config.mode = MR_CAN_MODE_INT_LOOPBACK;
     MR_TEST_ASSERT_EQ_INT(mr_can_configure(&drv, &config), 0);
     MR_TEST_ASSERT_EQ_INT(mr_can_filter_add(&drv, &filter), 0);
@@ -526,7 +551,7 @@ MR_TEST(win_sim, can_tx_completion_and_abort) {
     MR_TEST_EXPECT_EQ_UINT(results.error, MR_SIM_CAN_FRAME_MAX - 2U);
     MR_TEST_EXPECT_EQ_INT(mr_sim_can_tx_pop(&drv, &tx), 0);
 
-    /* Check final TX event */
+    /* Check final TX event on delete */
     MR_TEST_ASSERT_EQ_INT(mr_can_send(&drv, &frames[3]), 1);
     MR_TEST_EXPECT_EQ_INT(mr_can_del(&drv), 0);
     MR_TEST_EXPECT_EQ_UINT(results.error, MR_SIM_CAN_FRAME_MAX - 1U);
@@ -557,7 +582,7 @@ MR_TEST(win_sim, can_fd_external_loopback) {
     MR_TEST_ASSERT_EQ_INT(mr_can_configure(&drv, &config), 0);
     MR_TEST_EXPECT_EQ_INT(mr_can_send(&drv, &frame), -MR_ENOSYS);
 
-    /* Loop back FD payload */
+    /* Check FD payload loopback */
     config.data_bitrate = 2000000U;
     MR_TEST_ASSERT_EQ_INT(mr_can_configure(&drv, &config), 0);
     MR_TEST_ASSERT_EQ_INT(mr_can_filter_add(&drv, &filter), 0);
@@ -575,7 +600,6 @@ MR_TEST(win_sim, can_fd_external_loopback) {
 #endif /* defined(MR_USE_DRIVER_CAN_FD) */
 #endif /* defined(MR_USE_DRIVER_CAN) */
 
-/* ============================ I2C & SPI Tests ============================= */
 #if defined(MR_USE_DRIVER_I2C) && defined(MR_USE_DRIVER_SPI)
 MR_TEST(win_sim, i2c_and_spi_eeprom) {
     mr_driver_t i2c_drv, spi_drv;
@@ -595,7 +619,7 @@ MR_TEST(win_sim, i2c_and_spi_eeprom) {
     };
     mr_i2c_msg_t i2c_nack
         = {.addr = 0x51, .flags = MR_I2C_MSG_READ, .buf = rdata, .len = 1};
-    mr_spi_config_t scfg = {
+    mr_spi_config_t spi_config = {
         .clock_rate = 1000000U,
         .data_bits = 8U,
         .mode = MR_SPI_MODE_0,
@@ -616,6 +640,7 @@ MR_TEST(win_sim, i2c_and_spi_eeprom) {
         {     .rx_buf = rdata, .rx_len = 4},
     };
 
+    /* Check simulated I2C EEPROM */
     mr_memset(ee_mem, 0xFF, sizeof(ee_mem));
     MR_TEST_ASSERT_EQ_INT(mr_sim_i2c_init(&i2c_drv, &i2c_sim), 0);
     MR_TEST_ASSERT_EQ_INT(mr_sim_i2c_eeprom_attach(&i2c_drv, &i2c_ee, 0x50,
@@ -637,10 +662,11 @@ MR_TEST(win_sim, i2c_and_spi_eeprom) {
     mr_driver_shutdown(&i2c_drv);
     mr_i2c_del(&i2c_drv);
 
+    /* Check simulated SPI EEPROM */
     mr_memset(ee_mem, 0xFF, sizeof(ee_mem));
     mr_memset(rdata, 0, sizeof(rdata));
     MR_TEST_ASSERT_EQ_INT(mr_sim_spi_init(&spi_drv, &spi_sim, 4U), 0);
-    MR_TEST_ASSERT_EQ_INT(mr_spi_configure(&spi_drv, 0U, &scfg), 0);
+    MR_TEST_ASSERT_EQ_INT(mr_spi_configure(&spi_drv, 0U, &spi_config), 0);
     MR_TEST_ASSERT_EQ_INT(mr_sim_spi_eeprom_attach(&spi_drv, &spi_ee, 0U,
                                                    ee_mem, sizeof(ee_mem), 1U),
                           0);

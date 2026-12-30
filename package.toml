@@ -11,5 +11,8 @@ exclusive = "platform"
 
 [files]
 "README.md" = "platform/README.md"
+"README_en.md" = "platform/README_en.md"
+"LICENSE" = "platform/LICENSE"
+"documents" = "platform/documents"
 "include/platform" = "include/mrX/platform"
 "platform" = "platform"
