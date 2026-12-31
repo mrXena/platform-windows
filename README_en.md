@@ -15,9 +15,9 @@ The [mrX](https://github.com/mrXena/mrX) host simulation package `win` for
 Windows. Run applications and driver tests on a PC, inject input and inspect
 output through memory, files or TCP, and reproduce device faults.
 
-[Capabilities](#capabilities) · [Quick start](#quick-start) · [Peripheral guide](#peripheral-guide) · [Troubleshooting](#troubleshooting) · [Local checks and CI](#local-checks-and-ci)
+[Quick Start](#quick-start) · [Documentation](documents/README.md) · [Local checks and CI](#local-checks-and-ci)
 
-## Architecture
+## Architecture Overview
 
 ```text
 Application -> mrX device APIs -> win,* backends <- mr_sim_* test helpers
@@ -26,7 +26,17 @@ Application -> mrX device APIs -> win,* backends <- mr_sim_* test helpers
 mrX kernel -> mr_port_* -> Windows timers and worker threads
 ```
 
-## Repository layout
+## Key Features
+
+| Area                          | Windows                                                                        |
+|-------------------------------|--------------------------------------------------------------------------------|
+| [UART](#uart)                 | Standard input/output, TCP terminal, in-memory ring buffers                    |
+| [Flash](#flash)               | File-backed persistence, erase/program rules and partial-write fault injection |
+| [GPIO and ADC](#gpio-and-adc) | Simulated pin levels and sample values                                         |
+| [CAN](#can)                   | Inject frames, inspect the TX queue, test filters and loopback                 |
+| [SPI and I2C](#spi-and-i2c)   | Test slave devices through callbacks or simulated EEPROMs                      |
+
+## Directory Structure
 
 ```text
 platform-windows/
@@ -40,17 +50,7 @@ platform-windows/
 └── package.toml       # win
 ```
 
-## Capabilities
-
-| Area                          | Windows                                                                        |
-|-------------------------------|--------------------------------------------------------------------------------|
-| [UART](#uart)                 | Standard input/output, TCP terminal, in-memory ring buffers                    |
-| [Flash](#flash)               | File-backed persistence, erase/program rules and partial-write fault injection |
-| [GPIO and ADC](#gpio-and-adc) | Simulated pin levels and sample values                                         |
-| [CAN](#can)                   | Inject frames, inspect the TX queue, test filters and loopback                 |
-| [SPI and I2C](#spi-and-i2c)   | Test slave devices through callbacks or simulated EEPROMs                      |
-
-## Quick start
+## Quick Start
 
 ### 1. Install the port
 
@@ -306,7 +306,7 @@ python ci/run.py --list
 python ci/run.py --mrx ../mrX --job win64
 ```
 
-## Documentation
+## Documentation Navigation
 
 - [Package and documentation index](documents/README.md)
 - [Kconfig](https://github.com/mrXena/platform-windows/blob/main/include/platform/Kconfig) · [package.toml](https://github.com/mrXena/platform-windows/blob/main/package.toml) · [Test sources](https://github.com/mrXena/platform-windows/blob/main/tests/sim_test.c)

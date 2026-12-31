@@ -2,6 +2,14 @@
 
 在 Windows 上运行应用时，可通过模拟接口注入 GPIO、ADC、串口和总线数据。
 
+## 从哪里开始
+
+| 任务 | 阅读入口 |
+|---|---|
+| 安装 Windows 平台并生成模拟设备配置 | [核心特性](../README.md#核心特性) · [快速开始](../README.md#快速开始) |
+| 注入 GPIO 与 ADC 数据、连接串口和总线 | [使用说明](../README.md#外设指南) · [常见问题](../README.md#常见问题) |
+| 复现 `win64` 任务 | [测试矩阵](https://github.com/mrXena/platform-windows/blob/main/ci/README.md#测试矩阵) · [本地运行](https://github.com/mrXena/platform-windows/blob/main/ci/README.md#本地运行指南) |
+
 ## 包与接入指南
 
 | 包名 | 包目录 | 安装后的说明 |

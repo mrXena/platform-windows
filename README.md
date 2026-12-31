@@ -13,7 +13,7 @@
 
 面向 Windows 的 [mrX](https://github.com/mrXena/mrX) 主机仿真包 `win`。在 PC 上运行应用和驱动测试，通过内存、文件或 TCP 注入输入、检查输出，复现设备异常。
 
-[支持范围](#支持范围) · [快速开始](#快速开始) · [外设指南](#外设指南) · [常见问题](#常见问题) · [本地验证与持续集成](#本地验证与持续集成)
+[快速开始](#快速开始) · [文档目录](documents/README.md) · [本地验证与持续集成](#本地验证与持续集成)
 
 ## 架构概览
 
@@ -23,6 +23,16 @@ Application -> mrX device APIs -> win,* backends <- mr_sim_* test helpers
                      memory queues / files / Winsock
 mrX kernel -> mr_port_* -> Windows timers and worker threads
 ```
+
+## 核心特性
+
+| 模块                        | Windows                                |
+|-----------------------------|----------------------------------------|
+| [UART](#uart)               | 标准输入输出、TCP 终端、内存环形缓冲区 |
+| [Flash](#flash)             | 文件持久化、擦写约束与部分写入故障注入 |
+| [GPIO 与 ADC](#gpio-与-adc) | 模拟引脚电平和采样值                   |
+| [CAN](#can)                 | 注入帧、检查发送队列、测试过滤和回环   |
+| [SPI 与 I2C](#spi-与-i2c)   | 通过回调或模拟 EEPROM 测试从设备       |
 
 ## 目录结构
 
@@ -37,16 +47,6 @@ platform-windows/
 ├── ci/run.py          # Win64, Win32, sanitizers
 └── package.toml       # win
 ```
-
-## 支持范围
-
-| 模块                        | Windows                                |
-|-----------------------------|----------------------------------------|
-| [UART](#uart)               | 标准输入输出、TCP 终端、内存环形缓冲区 |
-| [Flash](#flash)             | 文件持久化、擦写约束与部分写入故障注入 |
-| [GPIO 与 ADC](#gpio-与-adc) | 模拟引脚电平和采样值                   |
-| [CAN](#can)                 | 注入帧、检查发送队列、测试过滤和回环   |
-| [SPI 与 I2C](#spi-与-i2c)   | 通过回调或模拟 EEPROM 测试从设备       |
 
 ## 快速开始
 
